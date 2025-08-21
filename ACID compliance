@@ -1,0 +1,33 @@
+-- --- Explicit Transaction for ACID Compliance ---
+
+-- Step 1: Start the transaction block
+BEGIN;
+
+-- Step 2: The first operation (Insert a new sales record)
+INSERT INTO sales_facts (date_id, product_id, store_id, customer_id, sale_amount, quantity)
+VALUES (
+    (SELECT date_id FROM date_dim WHERE full_date = '2023-10-26'),
+    (SELECT product_id FROM product_dim WHERE product_name = 'Laptop'),
+    (SELECT store_id FROM store_dim WHERE store_name = 'Main Street Store'),
+    (SELECT customer_id FROM customer_dim WHERE customer_name = 'John Doe'),
+    1200.00,
+    1
+);
+
+-- Step 3: The second operation (e.g., Update inventory for the sold product)
+-- If this operation fails, the entire transaction (including the INSERT above) will be rolled back.
+-- This ensures that a sale is never recorded without the corresponding inventory reduction.
+UPDATE product_inventory SET stock = stock - 1 WHERE product_id = (SELECT product_id FROM product_dim WHERE product_name = 'Laptop');
+
+-- Step 4: If all operations succeed, commit the transaction.
+COMMIT;
+
+-- Example of a ROLLBACK
+-- If an error occurs (e.g., trying to set a negative stock), you would
+-- ROLLBACK the transaction to cancel all changes within the block.
+-- This is typically handled by the application logic (e.g., the Python backend).
+-- BEGIN;
+-- ...
+-- INSERT and UPDATE statements
+-- ...
+-- ROLLBACK;
