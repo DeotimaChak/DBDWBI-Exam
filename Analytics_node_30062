@@ -1,0 +1,89 @@
+import psycopg2
+from psycopg2 import sql
+
+class DatabaseManager:
+    """Manages all database connections and operations."""
+
+    def __init__(self, dbname, user, password, host='localhost'):
+        self.conn = None
+        self.cursor = None
+        self.conn_params = {
+            "dbname": dbname,
+            "user": user,
+            "password": password,
+            "host": host
+        }
+
+    def connect(self):
+        """Establishes a connection to the PostgreSQL database."""
+        try:
+            self.conn = psycopg2.connect(**self.conn_params)
+            self.cursor = self.conn.cursor()
+            return True
+        except psycopg2.OperationalError as e:
+            print(f"Connection failed: {e}")
+            return False
+
+    def close(self):
+        """Closes the database connection."""
+        if self.cursor:
+            self.cursor.close()
+        if self.conn:
+            self.conn.close()
+
+    def execute_query(self, query, params=None):
+        """Executes a generic SQL query."""
+        try:
+            self.cursor.execute(query, params)
+            self.conn.commit()
+            return self.cursor.fetchall()
+        except Exception as e:
+            self.conn.rollback()
+            raise e
+
+    # --- CRUD Principles ---
+
+    def create_sale(self, date_id, product_id, store_id, customer_id, sale_amount, quantity):
+        """CREATE: Inserts a new record into the sales_facts table."""
+        query = """
+            INSERT INTO sales_facts (date_id, product_id, store_id, customer_id, sale_amount, quantity)
+            VALUES (%s, %s, %s, %s, %s, %s) RETURNING sale_id;
+        """
+        try:
+            self.cursor.execute(query, (date_id, product_id, store_id, customer_id, sale_amount, quantity))
+            self.conn.commit()
+            return self.cursor.fetchone()[0]
+        except Exception as e:
+            self.conn.rollback()
+            raise e
+
+    def read_sales(self, limit=100):
+        """READ: Retrieves a specified number of recent sales records."""
+        query = """
+            SELECT
+                sf.sale_id,
+                d.full_date,
+                p.product_name,
+                st.store_name,
+                c.customer_name,
+                sf.sale_amount,
+                sf.quantity
+            FROM sales_facts sf
+            JOIN date_dim d ON sf.date_id = d.date_id
+            JOIN product_dim p ON sf.product_id = p.product_id
+            JOIN store_dim st ON sf.store_id = st.store_id
+            JOIN customer_dim c ON sf.customer_id = c.customer_id
+            ORDER BY sf.sale_id DESC
+            LIMIT %s;
+        """
+        try:
+            self.cursor.execute(query, (limit,))
+            return self.cursor.fetchall()
+        except Exception as e:
+            self.conn.rollback()
+            raise e
+
+    def update_sale(self, sale_id, sale_amount, quantity):
+        """UPDATE: Updates an existing sales record by its ID."""
+        query = """
+            UPDATE sales_facts SET sale_amount = %s, quantity = %
