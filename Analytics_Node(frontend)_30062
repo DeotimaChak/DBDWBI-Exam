@@ -1,0 +1,111 @@
+import streamlit as st
+from backend_ana import DatabaseManager
+
+# Configuration
+DB_NAME = "your_database_name"
+DB_USER = "your_username"
+DB_PASSWORD = "your_password"
+
+db = DatabaseManager(dbname=DB_NAME, user=DB_USER, password=DB_PASSWORD)
+
+st.set_page_config(layout="wide")
+st.title("📊 Data Analytics Dashboard")
+
+# --- UI Layout ---
+st.sidebar.header("Navigation")
+page = st.sidebar.radio("Go to", ["Dashboard & Insights", "CRUD Operations"])
+
+if not db.connect():
+    st.error("Could not connect to the database. Please check your credentials and ensure the database is running.")
+    st.stop()
+
+# --- Dashboard & Insights Page ---
+if page == "Dashboard & Insights":
+    st.header("Business Insights & Key Metrics")
+
+    st.subheader("Sales Overview")
+    insights = db.get_sales_insights()
+    if insights:
+        total_transactions, total_revenue, avg_sale, min_sale, max_sale = insights
+
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            st.metric("Total Transactions", f"{total_transactions:,}")
+        with col2:
+            st.metric("Total Revenue", f"${total_revenue:,.2f}")
+        with col3:
+            st.metric("Average Sale", f"${avg_sale:,.2f}")
+
+        col4, col5 = st.columns(2)
+        with col4:
+            st.metric("Minimum Sale", f"${min_sale:,.2f}")
+        with col5:
+            st.metric("Maximum Sale", f"${max_sale:,.2f}")
+    else:
+        st.warning("No sales data found to generate insights.")
+
+    st.subheader("Recent Sales")
+    sales_data = db.read_sales(limit=10)
+    if sales_data:
+        st.dataframe(sales_data, use_container_width=True)
+    else:
+        st.info("No recent sales to display.")
+
+# --- CRUD Operations Page ---
+elif page == "CRUD Operations":
+    st.header("Sales Record Management (CRUD)")
+
+    st.subheader("Create a New Sale")
+    with st.form("create_sale_form"):
+        # Note: In a real app, these would be populated from dimension tables
+        date_id = st.number_input("Date ID", min_value=1)
+        product_id = st.number_input("Product ID", min_value=1)
+        store_id = st.number_input("Store ID", min_value=1)
+        customer_id = st.number_input("Customer ID", min_value=1)
+        sale_amount = st.number_input("Sale Amount", min_value=0.01)
+        quantity = st.number_input("Quantity", min_value=1)
+
+        create_submit = st.form_submit_button("Create Record")
+        if create_submit:
+            try:
+                new_id = db.create_sale(date_id, product_id, store_id, customer_id, sale_amount, quantity)
+                st.success(f"Sale record created successfully with ID: {new_id}")
+            except Exception as e:
+                st.error(f"Error creating record: {e}")
+
+    st.subheader("View, Update, or Delete Records")
+    sales_df = db.read_sales(limit=20)
+    if sales_df:
+        st.dataframe(sales_df, use_container_width=True)
+        
+        col_update, col_delete = st.columns(2)
+        
+        # Update Section
+        with col_update:
+            st.subheader("Update Record")
+            update_id = st.number_input("Enter Sale ID to Update", key="update_id", min_value=1)
+            new_amount = st.number_input("New Sale Amount", key="new_amount", min_value=0.01)
+            new_quantity = st.number_input("New Quantity", key="new_quantity", min_value=1)
+            
+            update_submit = st.button("Update Record")
+            if update_submit:
+                try:
+                    db.update_sale(update_id, new_amount, new_quantity)
+                    st.success(f"Sale ID {update_id} updated successfully!")
+                except Exception as e:
+                    st.error(f"Error updating record: {e}")
+                    
+        # Delete Section
+        with col_delete:
+            st.subheader("Delete Record")
+            delete_id = st.number_input("Enter Sale ID to Delete", key="delete_id", min_value=1)
+            
+            delete_submit = st.button("Delete Record")
+            if delete_submit:
+                try:
+                    db.delete_sale(delete_id)
+                    st.success(f"Sale ID {delete_id} deleted successfully!")
+                except Exception as e:
+                    st.error(f"Error deleting record: {e}")
+
+db.close()
